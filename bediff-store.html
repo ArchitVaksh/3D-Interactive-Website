@@ -174,58 +174,39 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   // ---------- palette ----------
   const COL_ACCENT1 = 0xffffff; // white
   const COL_ACCENT2 = 0xffffff; // white
-  const COL_WALL    = 0xD1D3D4;
+  const COL_WALL    = 0xffffff;
   const COL_FLOOR    = 0xD1D3D4;
 
-  // ---------- lighting ----------
-  scene.add(new THREE.AmbientLight(0x2a2740, 0.9));
-
-  const key = new THREE.DirectionalLight(0xffffff, 0.6);
-  key.position.set(6, 12, 4);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048,2048);
-  key.shadow.camera.left = -15; key.shadow.camera.right = 15;
-  key.shadow.camera.top = 15; key.shadow.camera.bottom = -15;
-  scene.add(key);
-
-  function addAccentLight(color, x,y,z, intensity=6, distance=12){
-    const l = new THREE.PointLight(color, intensity, distance, 2);
-    l.position.set(x,y,z);
-    scene.add(l);
-    return l;
-  }
-  addAccentLight(0xffffff, 0, 3.4, -9.6, 5, 14);
-  addAccentLight(0xffffff, -9.6, 2.5, 0, 4, 10);
-  addAccentLight(0xffffff, 9.6, 2.5, 0, 4, 10);
+  // The suspended LED fixtures added below are the room's only light sources.
 
   // ---------- room ----------
   const ROOM_SIZE = 20; // width/depth
   const ROOM_HEIGHT = 6.5;
   const half = ROOM_SIZE/2;
 
-  // floor with glowing grid
-  const floorMat = new THREE.MeshStandardMaterial({ color: COL_FLOOR, roughness:0.55, metalness:0.35 });
+  // Raw concrete floor
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness:0.92, metalness:0.02 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_SIZE, ROOM_SIZE), floorMat);
   floor.rotation.x = -Math.PI/2;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(ROOM_SIZE, 20, COL_ACCENT2, 0x22232c);
-  grid.position.y = 0.01;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.35;
-  scene.add(grid);
-
-  // subtle center emblem ring on the floor
-  const ringGeo = new THREE.RingGeometry(1.6, 1.75, 64);
-  const ringMat = new THREE.MeshBasicMaterial({ color: COL_ACCENT2, side: THREE.DoubleSide, transparent:true, opacity:0.55 });
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  ring.rotation.x = -Math.PI/2;
-  ring.position.set(0, 0.02, -6);
-  scene.add(ring);
-
   // walls
-  const wallMat = new THREE.MeshStandardMaterial({ color: COL_WALL, roughness:0.85, metalness:0.1 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: COL_WALL, roughness:0.95, metalness:0.05 });
+
+  // The supplied concrete image is used throughout the room.
+  function loadConcreteTexture(repeatX, repeatY){
+    const concreteTexture = new THREE.TextureLoader().load('./walls.jpeg');
+    concreteTexture.wrapS = THREE.RepeatWrapping;
+    concreteTexture.wrapT = THREE.RepeatWrapping;
+    concreteTexture.repeat.set(repeatX, repeatY);
+    concreteTexture.encoding = THREE.sRGBEncoding;
+    return concreteTexture;
+  }
+  wallMat.map = loadConcreteTexture(3, 2);
+  wallMat.needsUpdate = true;
+  floorMat.map = loadConcreteTexture(3, 3);
+  floorMat.needsUpdate = true;
   function makeWall(w,h, x,y,z, ry){
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(w,h), wallMat);
     wall.position.set(x,y,z);
@@ -240,25 +221,109 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   makeWall(ROOM_SIZE, ROOM_HEIGHT, -half, ROOM_HEIGHT/2, 0, Math.PI/2);  // left
   makeWall(ROOM_SIZE, ROOM_HEIGHT, half, ROOM_HEIGHT/2, 0, -Math.PI/2);  // right
 
+  // ---------- raised embroidered version of the real BEDIFF star logo ----------
+  function addEmbroideredLogo(){
+    const sourceLogo = new Image();
+    sourceLogo.onload = () => {
+      const logoCanvas = document.createElement('canvas');
+      logoCanvas.width = sourceLogo.width;
+      logoCanvas.height = sourceLogo.height;
+      const logoContext = logoCanvas.getContext('2d');
+      logoContext.drawImage(sourceLogo, 0, 0);
+
+      // Make the black logo background transparent and turn the star into thread-white.
+      const pixels = logoContext.getImageData(0, 0, logoCanvas.width, logoCanvas.height);
+      for(let i = 0; i < pixels.data.length; i += 4){
+        const brightness = Math.max(pixels.data[i], pixels.data[i + 1], pixels.data[i + 2]);
+        if(brightness < 42){
+          pixels.data[i + 3] = 0;
+        } else {
+          const threadShade = 205 + Math.round((brightness / 255) * 40);
+          pixels.data[i] = threadShade;
+          pixels.data[i + 1] = threadShade;
+          pixels.data[i + 2] = threadShade - 5;
+        }
+      }
+      logoContext.putImageData(pixels, 0, 0);
+
+      const logoTexture = new THREE.CanvasTexture(logoCanvas);
+      logoTexture.encoding = THREE.sRGBEncoding;
+      const logoGeometry = new THREE.PlaneGeometry(3.5, 3.5);
+
+      // Layered planes create real depth, like thick embroidered thread.
+      for(let layer = 0; layer < 5; layer++){
+        const threadMaterial = new THREE.MeshStandardMaterial({
+          map: logoTexture,
+          transparent: true,
+          alphaTest: 0.08,
+          color: layer === 0 ? 0x807d76 : 0xf1eee6,
+          roughness: 0.82,
+          metalness: 0.02
+        });
+        const logoLayer = new THREE.Mesh(logoGeometry, threadMaterial);
+        logoLayer.position.set(0, 3.35, -half + 0.035 + layer * 0.025);
+        logoLayer.castShadow = true;
+        logoLayer.receiveShadow = true;
+        scene.add(logoLayer);
+      }
+    };
+    sourceLogo.src = window.BEDIFF_LOGO_DATAURI;
+  }
+  if(window.BEDIFF_LOGO_DATAURI) addEmbroideredLogo();
+
   // ceiling
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_SIZE, ROOM_SIZE), wallMat);
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: loadConcreteTexture(3, 3),
+    roughness: 0.95,
+    metalness: 0.05
+  });
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_SIZE, ROOM_SIZE), ceilingMat);
   ceiling.position.set(0, ROOM_HEIGHT, 0);
   ceiling.rotation.x = Math.PI/2;
   scene.add(ceiling);
 
-  // thin accent trim where walls meet floor
-  function trim(w, x,z, ry){
-    const geo = new THREE.BoxGeometry(w, 0.05, 0.05);
-    const mat = new THREE.MeshBasicMaterial({ color: COL_ACCENT2 });
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, 0.03, z);
-    m.rotation.y = ry;
-    scene.add(m);
+  // ---------- suspended industrial LED lights ----------
+  function addLinearLight(x, y, z, length, rotationY = 0){
+    const fixture = new THREE.Group();
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.5, metalness: 0.65 });
+    const diffuserMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xffffff,
+      emissiveIntensity: 1.6,
+      roughness: 0.35
+    });
+    const cableMat = new THREE.MeshBasicMaterial({ color: 0x242424 });
+
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(length, 0.13, 0.22), housingMat);
+    housing.castShadow = true;
+    fixture.add(housing);
+
+    const diffuser = new THREE.Mesh(new THREE.BoxGeometry(length - 0.14, 0.04, 0.09), diffuserMat);
+    diffuser.position.y = -0.09;
+    fixture.add(diffuser);
+
+    // Two fine suspension cables make the fixture feel mounted to the ceiling.
+    [-length * 0.36, length * 0.36].forEach((offset) => {
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, ROOM_HEIGHT - y, 8), cableMat);
+      cable.position.set(offset, (ROOM_HEIGHT - y) / 2, 0);
+      fixture.add(cable);
+    });
+
+    fixture.position.set(x, y, z);
+    fixture.rotation.y = rotationY;
+    scene.add(fixture);
+
+    const light = new THREE.PointLight(0xffffff, 2.2, 9, 2);
+    light.position.set(x, y - 0.15, z);
+    scene.add(light);
   }
-  trim(ROOM_SIZE, 0, -half, 0);
-  trim(ROOM_SIZE, 0, half, 0);
-  trim(ROOM_SIZE, -half, 0, Math.PI/2);
-  trim(ROOM_SIZE, half, 0, Math.PI/2);
+
+  addLinearLight(-4.8, 5.55, -4.4, 7.4, 0);
+  addLinearLight(3.8, 5.15, -3.6, 6.8, Math.PI / 2);
+  addLinearLight(4.4, 5.55, 3.7, 7.4, 0);
+  addLinearLight(-3.8, 5.15, 3.1, 6.8, Math.PI / 2);
+  addLinearLight(0, 5.8, 0, 5.6, 0);
 
   // ---------- player ----------
   const player = new THREE.Group();
@@ -429,8 +494,6 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
       // bob nose glow
       nose.material.emissiveIntensity = 0.35 + Math.sin(performance.now()*0.004)*0.15;
 
-      // spin center ring slowly
-      ring.rotation.z += dt * 0.15;
     }
 
     // camera follow (third person)
