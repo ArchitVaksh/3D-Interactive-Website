@@ -129,6 +129,7 @@
   <div id="controls">
     <div class="ctrl-row"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move</div>
     <div class="ctrl-row"><span class="key">Q</span><span class="key">E</span> Rotate Camera</div>
+    <div class="ctrl-row"><span class="key">Mouse</span> Drag to look</div>
     <div class="ctrl-row"><span class="key">Space</span> Jump</div>
     <div class="ctrl-row"><span class="key">Shift</span> Walk Slow</div>
   </div>
@@ -171,8 +172,8 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   });
 
   // ---------- palette ----------
-  const COL_ACCENT1 = 0x7c3aed; // violet
-  const COL_ACCENT2 = 0x22d3ee; // cyan
+  const COL_ACCENT1 = 0xffffff; // white
+  const COL_ACCENT2 = 0xffffff; // white
   const COL_WALL    = 0xD1D3D4;
   const COL_FLOOR    = 0xD1D3D4;
 
@@ -193,9 +194,9 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
     scene.add(l);
     return l;
   }
-  addAccentLight(COL_ACCENT2, 0, 3.4, -9.6, 8, 14);
-  addAccentLight(COL_ACCENT1, -9.6, 2.5, 0, 5, 10);
-  addAccentLight(COL_ACCENT1, 9.6, 2.5, 0, 5, 10);
+  addAccentLight(0xffffff, 0, 3.4, -9.6, 5, 14);
+  addAccentLight(0xffffff, -9.6, 2.5, 0, 4, 10);
+  addAccentLight(0xffffff, 9.6, 2.5, 0, 4, 10);
 
   // ---------- room ----------
   const ROOM_SIZE = 20; // width/depth
@@ -258,34 +259,6 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   trim(ROOM_SIZE, 0, half, 0);
   trim(ROOM_SIZE, -half, 0, Math.PI/2);
   trim(ROOM_SIZE, half, 0, Math.PI/2);
-
-  // ---------- brand sign on back wall ----------
-  function makeSignTexture(){
-    const c = document.createElement('canvas');
-    c.width = 1024; c.height = 256;
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0,0,c.width,c.height);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '700 120px Segoe UI, system-ui, sans-serif';
-    const grad = ctx.createLinearGradient(0,0,c.width,0);
-    grad.addColorStop(0, '#f3f1ff');
-    grad.addColorStop(0.55, '#22d3ee');
-    grad.addColorStop(1, '#7c3aed');
-    ctx.fillStyle = grad;
-    ctx.fillText('BEDIFF', c.width/2, c.height/2 - 10);
-    ctx.font = '400 28px Segoe UI, system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.letterSpacing = '10px';
-    ctx.fillText('B E   D I F F E R E N T', c.width/2, c.height/2 + 70);
-    return new THREE.CanvasTexture(c);
-  }
-  const signTex = makeSignTexture();
-  signTex.encoding = THREE.sRGBEncoding;
-  const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent:true });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), signMat);
-  sign.position.set(0, 3.6, -half + 0.05);
-  scene.add(sign);
 
   // ---------- player ----------
   const player = new THREE.Group();
@@ -363,9 +336,39 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   const ROT_SPEED = 2.4;      // player turn via A/D is disabled in favor of strafing; keep rotate via Q/E for camera
   const PLAYER_TURN_SPEED = 2.6;
   let camYaw = 0;             // camera orbit angle around player, offset from player facing
-  let camPitchOffset = 0.55;  // camera height look angle
+  let camPitch = 0.3;         // camera orbit height angle
   const CAM_DIST = 5.2;
-  const CAM_HEIGHT = 2.6;
+  const CAM_TARGET_HEIGHT = 1.1;
+
+  // ---------- mouse camera controls ----------
+  let mouseDragging = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+  const MOUSE_SENSITIVITY = 0.006;
+
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    if(e.button !== 0) return;
+    mouseDragging = true;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    renderer.domElement.style.cursor = 'grabbing';
+  });
+
+  window.addEventListener('mouseup', () => {
+    mouseDragging = false;
+    renderer.domElement.style.cursor = 'grab';
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if(!mouseDragging) return;
+    camYaw -= (e.clientX - lastMouseX) * MOUSE_SENSITIVITY;
+    camPitch += (e.clientY - lastMouseY) * MOUSE_SENSITIVITY;
+    camPitch = Math.max(-0.1, Math.min(0.8, camPitch));
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+
+  renderer.domElement.style.cursor = 'grab';
 
   const clock = new THREE.Clock();
   const desiredCamPos = new THREE.Vector3();
@@ -431,10 +434,11 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
     }
 
     // camera follow (third person)
+    const horizontalDistance = CAM_DIST * Math.cos(camPitch);
     desiredCamPos.set(
-      player.position.x + Math.sin(camYaw) * CAM_DIST,
-      player.position.y + CAM_HEIGHT,
-      player.position.z + Math.cos(camYaw) * CAM_DIST
+      player.position.x + Math.sin(camYaw) * horizontalDistance,
+      player.position.y + CAM_TARGET_HEIGHT + Math.sin(camPitch) * CAM_DIST,
+      player.position.z + Math.cos(camYaw) * horizontalDistance
     );
     camera.position.lerp(desiredCamPos, started ? 1 - Math.pow(0.001, dt) : 1);
 
@@ -450,7 +454,7 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
 
   // put camera behind player initially
   camYaw = 0;
-  camera.position.set(0, CAM_HEIGHT, 5 + CAM_DIST);
+  camera.position.set(0, CAM_TARGET_HEIGHT + Math.sin(camPitch) * CAM_DIST, 5 + CAM_DIST * Math.cos(camPitch));
   camera.lookAt(0, 1.1, 5);
 
   animate();
