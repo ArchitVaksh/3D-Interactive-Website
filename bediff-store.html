@@ -256,8 +256,10 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
           map: logoTexture,
           transparent: true,
           alphaTest: 0.08,
-          color: layer === 0 ? 0x807d76 : 0xf1eee6,
-          roughness: 0.82,
+          color: 0xffffff,
+          emissive: 0xffffff,
+          emissiveIntensity: layer === 4 ? 2.1 : 1.35,
+          roughness: 0.48,
           metalness: 0.02
         });
         const logoLayer = new THREE.Mesh(logoGeometry, threadMaterial);
@@ -266,6 +268,11 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
         logoLayer.receiveShadow = true;
         scene.add(logoLayer);
       }
+
+      // The logo itself acts as a white LED sign and softly illuminates the room.
+      const logoLight = new THREE.PointLight(0xffffff, 2.1, 10, 2);
+      logoLight.position.set(0, 3.35, -half + 0.2);
+      scene.add(logoLight);
     };
     sourceLogo.src = window.BEDIFF_LOGO_DATAURI;
   }
@@ -328,41 +335,74 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   // ---------- player ----------
   const player = new THREE.Group();
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe9e7f5, roughness:0.4, metalness:0.2 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: COL_ACCENT2, roughness:0.3, metalness:0.4, emissive:COL_ACCENT2, emissiveIntensity:0.4 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xb88970, roughness: 0.78 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x100d0d, roughness: 0.9 });
+  const hoodieMat = new THREE.MeshStandardMaterial({ color: 0x681d31, roughness: 0.88 });
+  const hoodieShadeMat = new THREE.MeshStandardMaterial({ color: 0x3c0e1b, roughness: 0.92 });
+  const shortsMat = new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.94 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.64, metalness: 0.12 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x242426, roughness: 0.95 });
 
-  // capsule built from a cylinder + two sphere caps (r128 has no CapsuleGeometry)
-  const torsoGroup = new THREE.Group();
-  const torsoRadius = 0.32, torsoCylHeight = 0.6;
-  const torsoCyl = new THREE.Mesh(new THREE.CylinderGeometry(torsoRadius, torsoRadius, torsoCylHeight, 16), bodyMat);
-  torsoCyl.castShadow = true;
-  torsoGroup.add(torsoCyl);
-  const torsoTopCap = new THREE.Mesh(new THREE.SphereGeometry(torsoRadius, 16, 12, 0, Math.PI*2, 0, Math.PI/2), bodyMat);
-  torsoTopCap.position.y = torsoCylHeight/2;
-  torsoTopCap.castShadow = true;
-  torsoGroup.add(torsoTopCap);
-  const torsoBotCap = new THREE.Mesh(new THREE.SphereGeometry(torsoRadius, 16, 12, 0, Math.PI*2, Math.PI/2, Math.PI/2), bodyMat);
-  torsoBotCap.position.y = -torsoCylHeight/2;
-  torsoBotCap.castShadow = true;
-  torsoGroup.add(torsoBotCap);
-  torsoGroup.position.y = 1.0;
-  player.add(torsoGroup);
+  function addAvatarPart(parent, geometry, material, x, y, z){
+    const part = new THREE.Mesh(geometry, material);
+    part.position.set(x, y, z);
+    part.castShadow = true;
+    part.receiveShadow = true;
+    parent.add(part);
+    return part;
+  }
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), bodyMat);
-  head.position.y = 1.62;
-  head.castShadow = true;
-  player.add(head);
+  // A stylised athlete in the BEDIFF burgundy hoodie, dark shorts, cap, and boots.
+  const avatar = new THREE.Group();
+  avatar.position.y = -0.15;
+  player.add(avatar);
 
-  // direction indicator (nose) so facing is always readable
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 12), accentMat);
-  nose.rotation.x = Math.PI/2;
-  nose.position.set(0, 1.0, 0.42);
-  nose.castShadow = true;
-  player.add(nose);
+  const torso = addAvatarPart(avatar, new THREE.CylinderGeometry(0.43, 0.5, 0.96, 16), hoodieMat, 0, 1.72, 0);
+  const hoodieHem = addAvatarPart(avatar, new THREE.CylinderGeometry(0.5, 0.5, 0.12, 16), hoodieShadeMat, 0, 1.27, 0);
+  const zipper = addAvatarPart(avatar, new THREE.BoxGeometry(0.035, 0.78, 0.035), hoodieShadeMat, 0, 1.73, 0.44);
+  const pocket = addAvatarPart(avatar, new THREE.BoxGeometry(0.64, 0.19, 0.07), hoodieShadeMat, 0, 1.43, 0.42);
+  pocket.rotation.x = -0.18;
+
+  // Hood, face, hair and cap.
+  const hood = addAvatarPart(avatar, new THREE.SphereGeometry(0.42, 18, 14), hoodieMat, 0, 2.38, -0.06);
+  hood.scale.set(1.06, 1.1, 0.86);
+  const face = addAvatarPart(avatar, new THREE.SphereGeometry(0.255, 16, 14), skinMat, 0, 2.36, 0.25);
+  face.scale.set(0.86, 1.1, 0.72);
+  const hair = addAvatarPart(avatar, new THREE.SphereGeometry(0.27, 16, 12), hairMat, 0, 2.54, 0.16);
+  hair.scale.set(0.96, 0.45, 0.76);
+  const capTop = addAvatarPart(avatar, new THREE.SphereGeometry(0.29, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), bootMat, 0, 2.55, 0.19);
+  const capBrim = addAvatarPart(avatar, new THREE.BoxGeometry(0.35, 0.045, 0.22), bootMat, 0, 2.48, 0.39);
+
+  // Arms animate from shoulder pivots while the character walks or runs.
+  const leftArm = new THREE.Group();
+  const rightArm = new THREE.Group();
+  leftArm.position.set(-0.47, 2.0, 0);
+  rightArm.position.set(0.47, 2.0, 0);
+  avatar.add(leftArm, rightArm);
+  const leftSleeve = addAvatarPart(leftArm, new THREE.CylinderGeometry(0.16, 0.19, 0.72, 12), hoodieMat, 0, -0.36, 0);
+  const rightSleeve = addAvatarPart(rightArm, new THREE.CylinderGeometry(0.16, 0.19, 0.72, 12), hoodieMat, 0, -0.36, 0);
+  leftSleeve.rotation.z = -0.16;
+  rightSleeve.rotation.z = 0.16;
+  addAvatarPart(leftArm, new THREE.SphereGeometry(0.14, 12, 10), skinMat, -0.06, -0.72, 0.05);
+  addAvatarPart(rightArm, new THREE.SphereGeometry(0.14, 12, 10), skinMat, 0.06, -0.72, 0.05);
+
+  // Wide shorts, socks and boots use hip pivots for natural walking motion.
+  const leftLeg = new THREE.Group();
+  const rightLeg = new THREE.Group();
+  leftLeg.position.set(-0.22, 1.23, 0);
+  rightLeg.position.set(0.22, 1.23, 0);
+  avatar.add(leftLeg, rightLeg);
+  [leftLeg, rightLeg].forEach((leg) => {
+    addAvatarPart(leg, new THREE.BoxGeometry(0.4, 0.48, 0.4), shortsMat, 0, -0.2, 0);
+    addAvatarPart(leg, new THREE.CylinderGeometry(0.13, 0.15, 0.34, 12), hairMat, 0, -0.58, 0);
+    const boot = addAvatarPart(leg, new THREE.BoxGeometry(0.34, 0.27, 0.62), bootMat, 0, -0.88, 0.11);
+    boot.rotation.x = -0.04;
+    addAvatarPart(leg, new THREE.BoxGeometry(0.37, 0.08, 0.66), soleMat, 0, -1.04, 0.12);
+  });
 
   // soft contact shadow blob
   const blobMat = new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.35 });
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), blobMat);
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), blobMat);
   blob.rotation.x = -Math.PI/2;
   blob.position.y = 0.02;
   player.add(blob);
@@ -403,7 +443,7 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   let camYaw = 0;             // camera orbit angle around player, offset from player facing
   let camPitch = 0.3;         // camera orbit height angle
   const CAM_DIST = 5.2;
-  const CAM_TARGET_HEIGHT = 1.1;
+  const CAM_TARGET_HEIGHT = 1.35;
 
   // ---------- mouse camera controls ----------
   let mouseDragging = false;
@@ -441,6 +481,8 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
 
   const boundsMargin = 0.5;
   const bound = half - boundsMargin;
+  const CAMERA_MARGIN = 0.35;
+  let walkPhase = 0;
 
   function animate(){
     requestAnimationFrame(animate);
@@ -471,8 +513,9 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
       const move = new THREE.Vector3();
       move.addScaledVector(camDir, (backward - forward));
       move.addScaledVector(camRight, (right - left));
+      const isMoving = move.lengthSq() > 0;
 
-      if(move.lengthSq() > 0){
+      if(isMoving){
         move.normalize();
         player.position.addScaledVector(move, speed * dt);
 
@@ -483,6 +526,15 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
         player.rotation.y += diff * Math.min(1, PLAYER_TURN_SPEED * dt * 2.2);
       }
 
+      // Human walking/running motion for the hoodie avatar.
+      if(isMoving) walkPhase += dt * (slow ? 5 : 10);
+      const limbSwing = isMoving ? Math.sin(walkPhase) : 0;
+      leftLeg.rotation.x = limbSwing * 0.45;
+      rightLeg.rotation.x = -limbSwing * 0.45;
+      leftArm.rotation.x = -limbSwing * 0.32;
+      rightArm.rotation.x = limbSwing * 0.32;
+      avatar.position.y = -0.15 + (isMoving ? Math.abs(Math.sin(walkPhase * 2)) * 0.025 : 0);
+
       // clamp inside room
       player.position.x = Math.max(-bound, Math.min(bound, player.position.x));
       player.position.z = Math.max(-bound, Math.min(bound, player.position.z));
@@ -490,9 +542,6 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
       // camera rotate with Q/E
       if(keys['KeyQ']) camYaw -= ROT_SPEED * dt;
       if(keys['KeyE']) camYaw += ROT_SPEED * dt;
-
-      // bob nose glow
-      nose.material.emissiveIntensity = 0.35 + Math.sin(performance.now()*0.004)*0.15;
 
     }
 
@@ -503,6 +552,11 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
       player.position.y + CAM_TARGET_HEIGHT + Math.sin(camPitch) * CAM_DIST,
       player.position.z + Math.cos(camYaw) * horizontalDistance
     );
+
+    // Keep the third-person camera inside the store so it never reveals the void outside.
+    desiredCamPos.x = Math.max(-half + CAMERA_MARGIN, Math.min(half - CAMERA_MARGIN, desiredCamPos.x));
+    desiredCamPos.z = Math.max(-half + CAMERA_MARGIN, Math.min(half - CAMERA_MARGIN, desiredCamPos.z));
+    desiredCamPos.y = Math.max(0.45, Math.min(ROOM_HEIGHT - CAMERA_MARGIN, desiredCamPos.y));
     camera.position.lerp(desiredCamPos, started ? 1 - Math.pow(0.001, dt) : 1);
 
     lookTarget.set(player.position.x, player.position.y + 1.1, player.position.z);
