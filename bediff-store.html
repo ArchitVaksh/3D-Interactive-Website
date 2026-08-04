@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BEDIFF — Store</title>
+<style>
+  :root{
+    --void:#07070a;
+    --panel:#0d0d12;
+    --accent1:#7c3aed;
+    --accent2:#22d3ee;
+    --ink:#f3f1ff;
+    --dim:#8b8898;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{
+    width:100%;height:100%;overflow:hidden;
+    background:var(--void);
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+  }
+  canvas{display:block;outline:none;}
+
+  #hud{
+    position:fixed;top:0;left:0;width:100%;height:100%;
+    pointer-events:none;
+    z-index:5;
+  }
+
+  #brandmark{
+    position:absolute; top:28px; left:32px;
+    letter-spacing:0.35em;
+    font-size:13px;
+    font-weight:700;
+    color:var(--ink);
+    text-transform:uppercase;
+    opacity:0.85;
+  }
+  #brandmark span{color:var(--accent2);}
+
+  #controls{
+    position:absolute; bottom:28px; left:32px;
+    display:flex; gap:18px; align-items:center;
+    font-size:11px; letter-spacing:0.12em; text-transform:uppercase;
+    color:var(--dim);
+  }
+  .key{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:26px; height:26px; padding:0 6px;
+    border:1px solid #3a3945; border-radius:5px;
+    background:rgba(255,255,255,0.03);
+    color:var(--ink); font-size:11px; font-weight:600;
+    margin-right:6px;
+  }
+  .ctrl-row{display:flex; align-items:center;}
+
+  #compass{
+    position:absolute; top:28px; right:32px;
+    width:64px; height:64px;
+    border:1px solid #2c2b36; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    color:var(--dim); font-size:10px; letter-spacing:0.1em;
+  }
+  #compass-needle{
+    position:absolute; width:2px; height:22px;
+    background:linear-gradient(var(--accent2), transparent);
+    top:8px; left:50%; transform-origin:50% 24px; margin-left:-1px;
+  }
+
+  #tagline{
+    position:absolute; bottom:28px; right:32px;
+    font-size:11px; letter-spacing:0.1em; color:var(--dim);
+    text-align:right; max-width:220px; line-height:1.6;
+  }
+
+  #startScreen{
+    position:fixed; inset:0; z-index:20;
+    background:radial-gradient(ellipse at center, #14121c 0%, var(--void) 70%);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    color:var(--ink); text-align:center; cursor:pointer;
+    transition:opacity 0.6s ease;
+  }
+  #startScreen h1{
+    font-size:clamp(40px,8vw,96px);
+    letter-spacing:0.05em;
+    font-weight:800;
+    background:linear-gradient(120deg,var(--ink) 30%,var(--accent2) 60%,var(--accent1) 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    margin-bottom:10px;
+  }
+  #startScreen p.sub{
+    letter-spacing:0.5em; font-size:11px; color:var(--dim); text-transform:uppercase; margin-bottom:60px;
+  }
+  #enterPrompt{
+    font-size:12px; letter-spacing:0.2em; text-transform:uppercase; color:var(--accent2);
+    border:1px solid rgba(34,211,238,0.4); padding:14px 34px; border-radius:2px;
+    animation:pulse 2.2s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{opacity:0.55; box-shadow:0 0 0px rgba(34,211,238,0);}
+    50%{opacity:1; box-shadow:0 0 22px rgba(34,211,238,0.25);}
+  }
+  #startScreen .hint{
+    margin-top:22px; font-size:10px; letter-spacing:0.15em; color:#5b5866;
+  }
+
+  #fade{
+    position:fixed; inset:0; background:var(--void); z-index:15;
+    opacity:0; pointer-events:none; transition:opacity 0.5s ease;
+  }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h1>BEDIFF</h1>
+  <p class="sub">be different</p>
+  <div id="enterPrompt">Press any key to enter the store</div>
+  <div class="hint">Keyboard only · WASD or Arrow Keys to move</div>
+</div>
+
+<div id="fade"></div>
+
+<div id="hud" style="opacity:0; transition:opacity 1s ease;">
+  <div id="brandmark">BE<span>DIFF</span> · Store 001</div>
+
+  <div id="controls">
+    <div class="ctrl-row"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move</div>
+    <div class="ctrl-row"><span class="key">Q</span><span class="key">E</span> Rotate Camera</div>
+    <div class="ctrl-row"><span class="key">Shift</span> Walk Slow</div>
+  </div>
+
+  <div id="compass"><div id="compass-needle"></div>N</div>
+
+  <div id="tagline">A room to start with.<br>More of the store, coming online soon.</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r160/three.min.js"></script>
+<script>
+(function(){
+  const THREE_READY = typeof THREE !== 'undefined';
+  if(!THREE_READY){
+    document.body.innerHTML = '<p style="color:white;padding:40px;font-family:sans-serif">Could not load 3D engine. Please check your connection and reload.</p>';
+    return;
+  }
+
+  // ---------- basic setup ----------
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x07070a, 0.045);
+
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200);
+
+  const renderer = new THREE.WebGLRenderer({ antialias:true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  document.body.appendChild(renderer.domElement);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // ---------- palette ----------
+  const COL_ACCENT1 = 0x7c3aed; // violet
+  const COL_ACCENT2 = 0x22d3ee; // cyan
+  const COL_WALL    = 0x111116;
+  const COL_FLOOR    = 0x0b0b0f;
+
+  // ---------- lighting ----------
+  scene.add(new THREE.AmbientLight(0x2a2740, 0.9));
+
+  const key = new THREE.DirectionalLight(0xffffff, 0.6);
+  key.position.set(6, 12, 4);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048,2048);
+  key.shadow.camera.left = -15; key.shadow.camera.right = 15;
+  key.shadow.camera.top = 15; key.shadow.camera.bottom = -15;
+  scene.add(key);
+
+  function addAccentLight(color, x,y,z, intensity=6, distance=12){
+    const l = new THREE.PointLight(color, intensity, distance, 2);
+    l.position.set(x,y,z);
+    scene.add(l);
+    return l;
+  }
+  addAccentLight(COL_ACCENT2, 0, 3.4, -9.6, 8, 14);
+  addAccentLight(COL_ACCENT1, -9.6, 2.5, 0, 5, 10);
+  addAccentLight(COL_ACCENT1, 9.6, 2.5, 0, 5, 10);
+
+  // ---------- room ----------
+  const ROOM_SIZE = 20; // width/depth
+  const ROOM_HEIGHT = 6.5;
+  const half = ROOM_SIZE/2;
+
+  // floor with glowing grid
+  const floorMat = new THREE.MeshStandardMaterial({ color: COL_FLOOR, roughness:0.55, metalness:0.35 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_SIZE, ROOM_SIZE), floorMat);
+  floor.rotation.x = -Math.PI/2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  const grid = new THREE.GridHelper(ROOM_SIZE, 20, COL_ACCENT2, 0x22232c);
+  grid.position.y = 0.01;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.35;
+  scene.add(grid);
+
+  // subtle center emblem ring on the floor
+  const ringGeo = new THREE.RingGeometry(1.6, 1.75, 64);
+  const ringMat = new THREE.MeshBasicMaterial({ color: COL_ACCENT2, side: THREE.DoubleSide, transparent:true, opacity:0.55 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI/2;
+  ring.position.set(0, 0.02, -6);
+  scene.add(ring);
+
+  // walls
+  const wallMat = new THREE.MeshStandardMaterial({ color: COL_WALL, roughness:0.85, metalness:0.1 });
+  function makeWall(w,h, x,y,z, ry){
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(w,h), wallMat);
+    wall.position.set(x,y,z);
+    wall.rotation.y = ry;
+    wall.receiveShadow = true;
+    wall.castShadow = false;
+    scene.add(wall);
+    return wall;
+  }
+  makeWall(ROOM_SIZE, ROOM_HEIGHT, 0, ROOM_HEIGHT/2, -half, 0);          // back
+  makeWall(ROOM_SIZE, ROOM_HEIGHT, 0, ROOM_HEIGHT/2, half, Math.PI);     // front
+  makeWall(ROOM_SIZE, ROOM_HEIGHT, -half, ROOM_HEIGHT/2, 0, Math.PI/2);  // left
+  makeWall(ROOM_SIZE, ROOM_HEIGHT, half, ROOM_HEIGHT/2, 0, -Math.PI/2);  // right
+
+  // ceiling
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_SIZE, ROOM_SIZE), wallMat);
+  ceiling.position.set(0, ROOM_HEIGHT, 0);
+  ceiling.rotation.x = Math.PI/2;
+  scene.add(ceiling);
+
+  // thin accent trim where walls meet floor
+  function trim(w, x,z, ry){
+    const geo = new THREE.BoxGeometry(w, 0.05, 0.05);
+    const mat = new THREE.MeshBasicMaterial({ color: COL_ACCENT2 });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, 0.03, z);
+    m.rotation.y = ry;
+    scene.add(m);
+  }
+  trim(ROOM_SIZE, 0, -half, 0);
+  trim(ROOM_SIZE, 0, half, 0);
+  trim(ROOM_SIZE, -half, 0, Math.PI/2);
+  trim(ROOM_SIZE, half, 0, Math.PI/2);
+
+  // ---------- brand sign on back wall ----------
+  function makeSignTexture(){
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0,0,c.width,c.height);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 120px Segoe UI, system-ui, sans-serif';
+    const grad = ctx.createLinearGradient(0,0,c.width,0);
+    grad.addColorStop(0, '#f3f1ff');
+    grad.addColorStop(0.55, '#22d3ee');
+    grad.addColorStop(1, '#7c3aed');
+    ctx.fillStyle = grad;
+    ctx.fillText('BEDIFF', c.width/2, c.height/2 - 10);
+    ctx.font = '400 28px Segoe UI, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.letterSpacing = '10px';
+    ctx.fillText('B E   D I F F E R E N T', c.width/2, c.height/2 + 70);
+    return new THREE.CanvasTexture(c);
+  }
+  const signTex = makeSignTexture();
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent:true });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), signMat);
+  sign.position.set(0, 3.6, -half + 0.05);
+  scene.add(sign);
+
+  // ---------- player ----------
+  const player = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe9e7f5, roughness:0.4, metalness:0.2 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: COL_ACCENT2, roughness:0.3, metalness:0.4, emissive:COL_ACCENT2, emissiveIntensity:0.4 });
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.6, 4, 12), bodyMat);
+  torso.position.y = 1.0;
+  torso.castShadow = true;
+  player.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), bodyMat);
+  head.position.y = 1.62;
+  head.castShadow = true;
+  player.add(head);
+
+  // direction indicator (nose) so facing is always readable
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 12), accentMat);
+  nose.rotation.x = Math.PI/2;
+  nose.position.set(0, 1.0, 0.42);
+  nose.castShadow = true;
+  player.add(nose);
+
+  // soft contact shadow blob
+  const blobMat = new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.35 });
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), blobMat);
+  blob.rotation.x = -Math.PI/2;
+  blob.position.y = 0.02;
+  player.add(blob);
+
+  player.position.set(0, 0, 5);
+  scene.add(player);
+
+  // ---------- input ----------
+  const keys = {};
+  let started = false;
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if(!started) startExperience();
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  const startScreen = document.getElementById('startScreen');
+  const hud = document.getElementById('hud');
+  const fade = document.getElementById('fade');
+
+  function startExperience(){
+    started = true;
+    startScreen.style.opacity = '0';
+    setTimeout(() => { startScreen.style.display = 'none'; }, 650);
+    hud.style.opacity = '1';
+  }
+  startScreen.addEventListener('click', startExperience);
+
+  // ---------- movement + camera ----------
+  const MOVE_SPEED = 3.4;
+  const ROT_SPEED = 2.4;      // player turn via A/D is disabled in favor of strafing; keep rotate via Q/E for camera
+  const PLAYER_TURN_SPEED = 2.6;
+  let camYaw = 0;             // camera orbit angle around player, offset from player facing
+  let camPitchOffset = 0.55;  // camera height look angle
+  const CAM_DIST = 5.2;
+  const CAM_HEIGHT = 2.6;
+
+  const clock = new THREE.Clock();
+  const desiredCamPos = new THREE.Vector3();
+  const lookTarget = new THREE.Vector3();
+
+  const boundsMargin = 0.5;
+  const bound = half - boundsMargin;
+
+  function animate(){
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    if(started){
+      const slow = keys['ShiftLeft'] || keys['ShiftRight'];
+      const speed = MOVE_SPEED * (slow ? 0.45 : 1);
+
+      let moveX = 0, moveZ = 0;
+      const forward = (keys['KeyW'] || keys['ArrowUp']) ? 1 : 0;
+      const backward = (keys['KeyS'] || keys['ArrowDown']) ? 1 : 0;
+      const left = (keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0;
+      const right = (keys['KeyD'] || keys['ArrowRight']) ? 1 : 0;
+
+      // camera-relative movement: forward/back relative to camera yaw, A/D strafe
+      const camDir = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
+      const camRight = new THREE.Vector3(camDir.z, 0, -camDir.x);
+
+      const move = new THREE.Vector3();
+      move.addScaledVector(camDir, (backward - forward));
+      move.addScaledVector(camRight, (right - left));
+
+      if(move.lengthSq() > 0){
+        move.normalize();
+        player.position.addScaledVector(move, speed * dt);
+
+        // face movement direction smoothly
+        const targetYaw = Math.atan2(move.x, move.z);
+        let cur = player.rotation.y;
+        let diff = ((targetYaw - cur + Math.PI) % (Math.PI*2)) - Math.PI;
+        player.rotation.y += diff * Math.min(1, PLAYER_TURN_SPEED * dt * 2.2);
+      }
+
+      // clamp inside room
+      player.position.x = Math.max(-bound, Math.min(bound, player.position.x));
+      player.position.z = Math.max(-bound, Math.min(bound, player.position.z));
+
+      // camera rotate with Q/E
+      if(keys['KeyQ']) camYaw -= ROT_SPEED * dt;
+      if(keys['KeyE']) camYaw += ROT_SPEED * dt;
+
+      // bob nose glow
+      nose.material.emissiveIntensity = 0.35 + Math.sin(performance.now()*0.004)*0.15;
+
+      // spin center ring slowly
+      ring.rotation.z += dt * 0.15;
+    }
+
+    // camera follow (third person)
+    desiredCamPos.set(
+      player.position.x + Math.sin(camYaw) * CAM_DIST,
+      player.position.y + CAM_HEIGHT,
+      player.position.z + Math.cos(camYaw) * CAM_DIST
+    );
+    camera.position.lerp(desiredCamPos, started ? 1 - Math.pow(0.001, dt) : 1);
+
+    lookTarget.set(player.position.x, player.position.y + 1.1, player.position.z);
+    camera.lookAt(lookTarget);
+
+    // compass needle
+    const needle = document.getElementById('compass-needle');
+    if(needle) needle.style.transform = `rotate(${(-player.rotation.y)}rad)`;
+
+    renderer.render(scene, camera);
+  }
+
+  // put camera behind player initially
+  camYaw = 0;
+  camera.position.set(0, CAM_HEIGHT, 5 + CAM_DIST);
+  camera.lookAt(0, 1.1, 5);
+
+  animate();
+})();
+</script>
+</body>
+</html>
