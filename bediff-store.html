@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>BEDIFF — Store</title>
+<title>bediff.club</title>
 <style>
   :root{
     --void:#07070a;
@@ -284,6 +284,79 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
   ceiling.position.set(0, ROOM_HEIGHT, 0);
   ceiling.rotation.x = Math.PI/2;
   scene.add(ceiling);
+
+  // =============================
+// Steel Ceiling Beams
+// =============================
+
+const beamMaterial = new THREE.MeshStandardMaterial({
+    color: 0x1b1b1b,
+    roughness: 0.8,
+    metalness: 0.5
+});
+
+function createBeam(xPos) {
+    const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.25, ROOM_SIZE),
+        beamMaterial
+    );
+    beam.position.set(xPos, ROOM_HEIGHT - 0.35, 0);
+    scene.add(beam);
+}
+
+createBeam(-8);
+createBeam(0);
+createBeam(8);
+
+// =======================
+// Industrial HVAC Duct
+// =======================
+
+const ductMat = new THREE.MeshStandardMaterial({
+    color: 0x6f6f6f,
+    roughness: 0.65,
+    metalness: 0.7
+});
+
+const duct = new THREE.Mesh(
+    new THREE.BoxGeometry(ROOM_SIZE * 1, 0.55, 0.55),
+    ductMat
+);
+
+duct.position.set(0, ROOM_HEIGHT - 0.8, -5);
+
+scene.add(duct);
+
+// ===============================
+// Fire sprinkler pipes
+// ===============================
+
+const pipeMat = new THREE.MeshStandardMaterial({
+    color: 0x3b3b3b,
+    roughness: 0.7,
+    metalness: 0.6
+});
+
+function createPipe(zPos) {
+
+    const pipe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, ROOM_SIZE * 0.9, 24),
+        pipeMat
+    );
+
+    pipe.rotation.z = Math.PI / 2;
+
+    pipe.position.set(
+        0,
+        ROOM_HEIGHT - 0.55,
+        zPos
+    );
+
+    scene.add(pipe);
+}
+
+createPipe(-10);
+createPipe(10);
 
   // ---------- suspended industrial LED lights ----------
   function addLinearLight(x, y, z, length, rotationY = 0){
