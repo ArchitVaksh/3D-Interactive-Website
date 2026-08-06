@@ -217,7 +217,44 @@ window.BEDIFF_LOGO_DATAURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQA
     return wall;
   }
   makeWall(ROOM_SIZE, ROOM_HEIGHT, 0, ROOM_HEIGHT/2, -half, 0);          // back
-  makeWall(ROOM_SIZE, ROOM_HEIGHT, 0, ROOM_HEIGHT/2, half, Math.PI);     // front
+  // ---------- front entrance ----------
+
+const entranceWidth = 14;
+const sideWidth = (ROOM_SIZE - entranceWidth) / 2;
+
+// left concrete pillar
+makeWall(
+    sideWidth,
+    ROOM_HEIGHT,
+    -(entranceWidth/2 + sideWidth/2),
+    ROOM_HEIGHT/2,
+    half,
+    Math.PI
+);
+
+// right concrete pillar
+makeWall(
+    sideWidth,
+    ROOM_HEIGHT,
+    (entranceWidth/2 + sideWidth/2),
+    ROOM_HEIGHT/2,
+    half,
+    Math.PI
+);
+
+// top beam above entrance
+const frontBeam = new THREE.Mesh(
+    new THREE.BoxGeometry(entranceWidth, 1.1, 0.45),
+    wallMat
+);
+
+frontBeam.position.set(
+    0,
+    ROOM_HEIGHT - 0.55,
+    half
+);
+
+scene.add(frontBeam);
   makeWall(ROOM_SIZE, ROOM_HEIGHT, -half, ROOM_HEIGHT/2, 0, Math.PI/2);  // left
   makeWall(ROOM_SIZE, ROOM_HEIGHT, half, ROOM_HEIGHT/2, 0, -Math.PI/2);  // right
 
