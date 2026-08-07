@@ -70,6 +70,22 @@
     scene.add(wall);
     return wall;
   }
+  function makeConcreteBlock(width, height, depth, x, y, z) {
+
+    const block = new THREE.Mesh(
+        new THREE.BoxGeometry(width, height, depth),
+        wallMat
+    );
+
+    block.position.set(x, y, z);
+
+    block.castShadow = true;
+    block.receiveShadow = true;
+
+    scene.add(block);
+
+    return block;
+}
   makeWall(ROOM_SIZE, ROOM_HEIGHT, 0, ROOM_HEIGHT/2, -half, 0);          // back
   // ---------- front entrance ----------
 
